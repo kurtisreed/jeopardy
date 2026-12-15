@@ -158,7 +158,7 @@ newScoreForm.addEventListener('submit', handleNewScoreFormSubmit);
 function handleOpeningFormSubmit(event) {
   event.preventDefault();
 
-  selectedFolderName = document.getElementById('folder').value;
+  if (!selectedFolderName) return; // no game picked yet
 
   // Get selected team count
   const teamCount = Number(document.getElementById('teamcount').value);
@@ -984,39 +984,6 @@ async function loadCategories(folderName) {
   }
 }
 
-async function loadSubfolders() {
-  try {
-    const response = await fetch('subfolders.php');
-    const subfoldersHtml = await response.text();
-    document.getElementById('subfolder-container').innerHTML = subfoldersHtml;
-
-    document.getElementById('folder').addEventListener('change', async function () {
-      selectedFolderName = this.value;
-      const gameConfigSection = document.getElementById('game-config-section');
-
-      if (selectedFolderName) {
-        // Try loading game.json first, fall back to categories.txt
-        const configLoaded = await loadGameConfig(selectedFolderName);
-        if (!configLoaded) {
-          loadCategories(selectedFolderName);
-        }
-
-        // Show Step 2 (team configuration)
-        if (gameConfigSection) {
-          gameConfigSection.style.display = 'block';
-        }
-      } else {
-        // Hide Steps 2 and 3 if no game selected
-        if (gameConfigSection) {
-          gameConfigSection.style.display = 'none';
-        }
-      }
-    });
-  } catch (error) {
-    console.error('Error:', error);
-  }
-}
-
 async function convertPdfToZip(pdfFile, onProgress) {
   const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const SCALE = 300 / 72; // 300 DPI
@@ -1169,6 +1136,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (data.success) {
           appContent.style.display = 'block';
           document.getElementById('auth-container').style.display = 'none';
+          generateMissingThumbnails();
         } else {
           authMessage.textContent = data.message || 'Invalid PIN. Please try again.';
         }

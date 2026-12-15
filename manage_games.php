@@ -7,6 +7,7 @@
 //   POST {"action":"delete","name":...}
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/games_lib.php';
 
 header('Content-Type: application/json');
 
@@ -130,8 +131,11 @@ function game_summary($dir)
         'finalJeopardy' => $config['finalJeopardy'] ?? ['categoryImage' => '0051.jpg', 'clueImage' => '0052.jpg', 'answerImage' => '0053.jpg'],
         'questions' => $config['questions'] ?? default_config(basename($dir), $categories)['questions'],
         'slidesVersion' => $config['slidesVersion'] ?? null,
+        'created' => game_created($dir, $config),
+        'thumbVersion' => game_thumb_version($dir),
+        'coverSlide' => game_cover($config),
         'imageCount' => count($images),
-        'modified' => filemtime($dir),
+        'modified' => game_modified($dir),
     ];
 }
 
@@ -139,7 +143,7 @@ const MAX_SLIDE_BYTES = 25 * 1024 * 1024;   // per image
 const MAX_TOTAL_BYTES = 600 * 1024 * 1024;  // all 53 images together
 
 // Stamp the game so browsers re-fetch slides whose files were just replaced.
-function touch_slides_version($dir)
+function touch_slides_version($dir, $created)
 {
     $config = read_config($dir);
     if ($config === null) {
@@ -150,6 +154,7 @@ function touch_slides_version($dir)
         $config = default_config(basename($dir), $categories);
     }
     $config['slidesVersion'] = time();
+    $config['created'] = $config['created'] ?? $created;
     write_file_atomic($dir . '/game.json', json_encode($config, JSON_PRETTY_PRINT));
 }
 
@@ -158,6 +163,7 @@ function touch_slides_version($dir)
 // Returns an error message, or null on success.
 function replace_slides($dir, $zipPath)
 {
+    $created = game_created($dir, read_config($dir)); // taken now, before 0001.jpg is replaced
     $zip = new ZipArchive();
     if ($zip->open($zipPath) !== true) {
         return 'Could not open the ZIP file.';
@@ -249,7 +255,8 @@ function replace_slides($dir, $zipPath)
     $zip->close();
     delete_tree($work);
     if ($error === null) {
-        touch_slides_version($dir);
+        @unlink($dir . '/thumb.jpg'); // the picker regenerates it from the new first slide
+        touch_slides_version($dir, $created);
     }
     return $error;
 }
@@ -298,6 +305,53 @@ $isMultipart = stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data') ==
 if ($isMultipart && empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
     fail('The upload is larger than this server allows (post_max_size is ' . ini_get('post_max_size') . ').', 413);
 }
+if (($_POST['action'] ?? '') === 'set_thumbnail') {
+    $dir = find_game((string) ($_POST['name'] ?? ''));
+    if ($dir === null) {
+        fail('Game not found.', 404);
+    }
+    $file = $_FILES['thumb'] ?? null;
+    if (!$file || $file['error'] !== UPLOAD_ERR_OK || $file['size'] > 400 * 1024) {
+        fail('The thumbnail did not upload or is too large.');
+    }
+    $info = @getimagesize($file['tmp_name']);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG || $info[0] > 800 || $info[1] > 800) {
+        fail('The thumbnail must be a JPEG no larger than 800px.');
+    }
+
+    // Optional: remember which slide this thumbnail was made from (an explicit cover choice).
+    // Automatic generation omits it, so it never changes a saved choice.
+    $cover = $_POST['cover'] ?? null;
+    if ($cover !== null) {
+        if (game_cover(['coverSlide' => $cover]) !== $cover || !is_file($dir . '/' . $cover)) {
+            fail('Invalid cover slide.');
+        }
+        $config = read_config($dir);
+        if ($config === null) {
+            $categories = read_categories($dir);
+            if (count($categories) !== 5) {
+                fail('Add category names (Edit) before choosing a cover for this game.');
+            }
+            $config = default_config(basename($dir), $categories);
+        }
+        $config['created'] = $config['created'] ?? game_created($dir, null);
+        if ($cover === '0001.jpg') {
+            unset($config['coverSlide']); // back to the default
+        } else {
+            $config['coverSlide'] = $cover;
+        }
+        if (!write_file_atomic($dir . '/game.json', json_encode($config, JSON_PRETTY_PRINT))) {
+            fail('Could not save the cover choice. Check folder permissions.', 500);
+        }
+    }
+    $tmp = $dir . '/thumb.jpg.tmp' . getmypid();
+    if (!move_uploaded_file($file['tmp_name'], $tmp) || !rename($tmp, $dir . '/thumb.jpg')) {
+        @unlink($tmp);
+        fail('Could not save the thumbnail.', 500);
+    }
+    respond(['success' => true, 'thumbVersion' => game_thumb_version($dir), 'coverSlide' => game_cover(read_config($dir))]);
+}
+
 if (($_POST['action'] ?? '') === 'replace_slides') {
     $dir = find_game((string) ($_POST['name'] ?? ''));
     if ($dir === null) {
@@ -375,6 +429,7 @@ if ($data['action'] === 'update') {
         fail('This game has no valid categories yet. Enter all five.');
     }
     $config = $config ?? default_config($name, $categories);
+    $config['created'] = $config['created'] ?? game_created($dir, null);
     $config['name'] = $newName;
     $config['categories'] = $categories;
     if ($ddCategory !== null) {

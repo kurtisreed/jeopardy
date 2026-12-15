@@ -83,6 +83,7 @@ async function refreshManageList() {
     return;
   }
   renderManageList();
+  generateMissingThumbnails(manageGamesList);
 }
 
 function renderManageList() {
@@ -121,24 +122,33 @@ function renderGameCard(game) {
     badges.push(el('span', { class: 'manage-badge', text: 'Legacy (no game.json)' }));
   }
 
-  return el('div', { class: 'manage-game' }, [
-    el('div', { class: 'manage-game-header' }, [
-      el('div', {}, [
-        el('h3', { text: game.name }),
-        el('div', { class: 'manage-meta' }, [
-          el('span', { text: game.categories.length ? game.categories.join(' · ') : 'No categories set' }),
-        ]),
-        el('div', { class: 'manage-meta' }, [
-          el('span', { text: `Daily Double: category ${game.dailyDouble.category}, $${game.dailyDouble.pointValue}` }),
-          el('span', { text: `Modified ${new Date(game.modified * 1000).toLocaleDateString()}` }),
-          ...badges,
-        ]),
-      ]),
-      el('div', { class: 'manage-actions' }, [
-        el('button', { type: 'button', class: 'btn btn-secondary', text: 'View', onclick: () => toggle(viewPanel) }),
-        el('button', { type: 'button', class: 'btn btn-secondary', text: 'Edit', onclick: () => toggle(editPanel) }),
-        el('button', { type: 'button', class: 'btn btn-secondary', text: 'Replace Slides', onclick: () => toggle(replacePanel) }),
-        el('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', onclick: () => deleteGame(game) }),
+  const thumb = el('div', { class: 'game-tile-thumb manage-thumb' });
+  fillThumb(thumb, game);
+
+  const info = el('div', {}, [
+    el('h3', { text: game.name }),
+    el('div', { class: 'manage-meta' }, [
+      el('span', { text: game.categories.length ? game.categories.join(' · ') : 'No categories set' }),
+    ]),
+    el('div', { class: 'manage-meta' }, [
+      el('span', { text: `Daily Double: category ${game.dailyDouble.category}, $${game.dailyDouble.pointValue}` }),
+      el('span', { text: `Modified ${new Date(game.modified * 1000).toLocaleDateString()}` }),
+      ...badges,
+    ]),
+  ]);
+
+  const actions = el('div', { class: 'manage-actions' }, [
+    el('button', { type: 'button', class: 'btn btn-secondary', text: 'View', onclick: () => toggle(viewPanel) }),
+    el('button', { type: 'button', class: 'btn btn-secondary', text: 'Edit', onclick: () => toggle(editPanel) }),
+    el('button', { type: 'button', class: 'btn btn-secondary', text: 'Replace Slides', onclick: () => toggle(replacePanel) }),
+    el('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', onclick: () => deleteGame(game) }),
+  ]);
+
+  return el('div', { class: 'manage-game', 'data-name': game.name }, [
+    el('div', { class: 'manage-game-row' }, [
+      thumb,
+      el('div', { class: 'manage-game-main' }, [
+        el('div', { class: 'manage-game-header' }, [info, actions]),
       ]),
     ]),
     panel,
@@ -157,12 +167,24 @@ const viewPanel = {
     const showSlides = (label, files) => {
       preview.replaceChildren(
         el('h4', { text: label }),
-        el('div', { class: 'manage-slides' }, files.map(([caption, file]) =>
-          el('figure', {}, [
+        el('div', { class: 'manage-slides' }, files.map(([caption, file]) => {
+          const isCover = (game.coverSlide || '0001.jpg') === file;
+          const coverButton = el('button', {
+            type: 'button',
+            class: 'btn btn-secondary manage-cover-btn',
+            text: isCover ? '✓ Current cover' : 'Use as cover',
+          });
+          if (isCover) {
+            coverButton.disabled = true;
+          } else {
+            coverButton.addEventListener('click', () => setCover(game, file, coverButton, () => showSlides(label, files)));
+          }
+          return el('figure', {}, [
             el('img', { src: gameImageUrl(game, file), alt: `${label} ${caption}`, loading: 'lazy' }),
             el('figcaption', { text: `${caption} (${file})` }),
-          ])
-        ))
+            coverButton,
+          ]);
+        }))
       );
     };
 
@@ -204,6 +226,24 @@ const viewPanel = {
     return el('div', {}, [board, el('div', { class: 'manage-fj' }, [fjButton]), preview]);
   },
 };
+
+// Make `file` the game's cover: build the thumbnail from it and remember the choice
+async function setCover(game, file, button, rerender) {
+  button.disabled = true;
+  button.textContent = 'Saving...';
+  setManageStatus('');
+  try {
+    game.thumbVersion = await createThumbnail(game, file, true);
+    game.coverSlide = file;
+    updateThumbViews(game);
+    setManageStatus(`Cover for "${game.name}" is now slide ${file}.`);
+    rerender();
+  } catch (error) {
+    setManageStatus(error.message, true);
+    button.disabled = false;
+    button.textContent = 'Use as cover';
+  }
+}
 
 // ---- Edit: rename, categories, Daily Double location ----
 

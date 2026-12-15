@@ -137,7 +137,13 @@
                     <div class="modal-body">
                         <div class="form-section">
                             <h2>Step 1: Select Jeopardy Game</h2>
-                            <div id="subfolder-container"></div>
+                            <div id="subfolder-container">
+                                <div class="game-picker">
+                                    <button type="button" class="picker-arrow picker-prev" aria-label="Previous games" disabled>&#8249;</button>
+                                    <div class="picker-track" id="game-picker-track" role="radiogroup" aria-label="Jeopardy games"></div>
+                                    <button type="button" class="picker-arrow picker-next" aria-label="Next games" disabled>&#8250;</button>
+                                </div>
+                            </div>
                             <button type="button" class="btn btn-secondary" style="margin-top:0.75rem;" onclick="openManageGames()">Manage Games</button>
                         </div>
 
@@ -326,5 +332,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="script.js"></script>
     <script src="manage.js"></script>
+    <script src="picker.js"></script>
 </body>
 </html>

@@ -1,14 +1,22 @@
 <?php
-$directory = './'; // Change this to your folder path
-$subfolders = array_filter(glob($directory . '/Games/*'), 'is_dir');
+// Public listing of games for the picker on the opening screen, newest first.
+require_once __DIR__ . '/games_lib.php';
 
-echo '<select name="folder" id="folder" class="w3-input w3-border w3-margin-bottom">';
-echo '<option value="">Select Jeopardy Game</option>';
+header('Content-Type: application/json');
 
-foreach ($subfolders as $folder) {
-    $folderName = basename($folder);
-    echo '<option value="' . htmlspecialchars($folderName) . '">' . htmlspecialchars($folderName) . '</option>';
+$games = [];
+foreach (glob(__DIR__ . '/Games/*', GLOB_ONLYDIR) ?: [] as $dir) {
+    $configFile = $dir . '/game.json';
+    $config = is_file($configFile) ? json_decode(file_get_contents($configFile), true) : null;
+    $games[] = [
+        'name' => basename($dir),
+        'created' => game_created($dir, $config),
+        'thumbVersion' => game_thumb_version($dir),
+        'coverSlide' => game_cover($config),
+        'slidesVersion' => is_array($config) ? ($config['slidesVersion'] ?? null) : null,
+    ];
 }
 
-echo '</select>';
-?>
+usort($games, fn($a, $b) => $b['created'] <=> $a['created'] ?: strcasecmp($a['name'], $b['name']));
+
+echo json_encode($games);
