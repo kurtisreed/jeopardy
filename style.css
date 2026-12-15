@@ -809,7 +809,29 @@ label {
   justify-content: space-between;
   align-items: flex-start;
   gap: 1rem;
-  flex-wrap: wrap;
+}
+
+/* Long category lists wrap inside the text column instead of pushing the buttons down */
+.manage-game-header > div:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.manage-game-header .manage-actions {
+  flex: 0 0 auto;
+}
+
+/* On narrow screens, put the buttons under the text */
+@media (max-width: 720px) {
+  .manage-game-header {
+    flex-wrap: wrap;
+  }
+
+  .manage-game-header > div:first-child,
+  .manage-game-header .manage-actions {
+    flex: 1 1 100%;
+  }
 }
 
 .manage-game h3 {
