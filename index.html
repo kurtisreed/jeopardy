@@ -138,6 +138,7 @@
                         <div class="form-section">
                             <h2>Step 1: Select Jeopardy Game</h2>
                             <div id="subfolder-container"></div>
+                            <button type="button" class="btn btn-secondary" style="margin-top:0.75rem;" onclick="openManageGames()">Manage Games</button>
                         </div>
 
                         <div id="game-config-section" class="form-section" style="display:none;">
@@ -180,6 +181,24 @@
                         <button class="btn btn-gold btn-large btn-block hidden" id="start-jeopardy-btn" type="submit">Start Jeopardy!</button>
                     </div>
                 </form>
+            </div>
+        </div>
+
+        <!-- Manage Games Modal -->
+        <div id="manageModal" class="modal">
+            <div class="modal-content" style="max-width:1000px">
+                <button class="modal-close" onclick="closeManageGames()">&times;</button>
+                <div class="modal-header">
+                    <h1>Manage Games</h1>
+                </div>
+                <div class="modal-body">
+                    <div id="manage-status"></div>
+                    <div id="manage-list"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeManageGames()">Back</button>
+                    <button type="button" class="btn btn-gold" onclick="manageToUpload()">Upload New Game</button>
+                </div>
             </div>
         </div>
 
@@ -306,5 +325,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script src="script.js"></script>
+    <script src="manage.js"></script>
 </body>
 </html>
