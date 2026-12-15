@@ -105,6 +105,7 @@ function checkForSavedGame() {
       const usedCount = (state.usedCells || []).length;
       info.textContent = `Game: ${state.selectedFolderName} — ${teamSummary} — ${usedCount} question(s) answered — Saved: ${date.toLocaleString()}`;
       banner.style.display = 'block';
+      renderResumeThumb();
       document.getElementById('openingeditform').style.display = 'none';
     }
   } catch (e) {

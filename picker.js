@@ -31,7 +31,22 @@ async function loadSubfolders() {
     return;
   }
   renderPicker();
+  renderResumeThumb(); // the game list may arrive after the resume banner is shown
   generateMissingThumbnails();
+}
+
+// Shows the icon of the saved game on the "Resume Previous Game?" banner
+function renderResumeThumb() {
+  const box = document.getElementById('resume-thumb');
+  if (!box) return;
+  let name = null;
+  try {
+    name = JSON.parse(localStorage.getItem('jeopardyGameState') || 'null')?.selectedFolderName;
+  } catch (error) { /* unreadable saved state: no icon */ }
+  const game = pickerGames.find(g => g.name === name);
+  box.classList.toggle('hidden', !game);
+  box.dataset.name = game ? game.name : '';
+  if (game) fillThumb(box, game);
 }
 
 function renderPicker() {
@@ -221,7 +236,7 @@ function updateThumbViews(game) {
       other.customCover = game.customCover;
     }
   }));
-  document.querySelectorAll('.game-tile, .manage-game').forEach(node => {
+  document.querySelectorAll('.game-tile, .manage-game, .resume-thumb').forEach(node => {
     if (node.dataset.name !== game.name) return;
     const box = node.querySelector('.game-tile-thumb');
     if (box) fillThumb(box, game);

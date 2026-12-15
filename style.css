@@ -1295,3 +1295,32 @@ label {
     width: min(100%, 240px);
   }
 }
+
+/* Resume Previous Game banner */
+.resume-row {
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+}
+
+.resume-thumb {
+  flex: 0 0 200px;
+  width: 200px;
+}
+
+.resume-content {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .resume-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .resume-thumb {
+    flex: none;
+    width: min(100%, 240px);
+  }
+}
