@@ -121,26 +121,13 @@ function toggleCoverGrid() {
 
 async function useCustomPicture(file) {
   coverEl('cover-error').textContent = '';
-  if (file.size > 15 * 1024 * 1024) {
-    coverEl('cover-error').textContent = 'That picture is too large (15 MB max).';
-    return;
-  }
   try {
-    const bitmap = await createImageBitmap(file);
-    const canvas = document.createElement('canvas');
-    canvas.width = THUMB_WIDTH;
-    canvas.height = Math.round((THUMB_WIDTH * 9) / 16);
-    // "cover" fit: scale to fill the 16:9 frame, trimming whatever overflows
-    const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
-    const w = bitmap.width * scale;
-    const h = bitmap.height * scale;
-    canvas.getContext('2d').drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
-    bitmap.close();
+    const canvas = await pictureToCoverCanvas(file);
     coverState.choice = { type: 'custom', name: file.name };
     showCoverCanvas(canvas, `Your picture (${file.name})`);
     coverEl('cover-grid').classList.add('hidden');
   } catch (error) {
-    coverEl('cover-error').textContent = 'Could not read that picture. Try a JPG or PNG.';
+    coverEl('cover-error').textContent = error.message;
   }
 }
 

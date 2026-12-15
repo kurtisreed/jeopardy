@@ -319,11 +319,16 @@ if (($_POST['action'] ?? '') === 'set_thumbnail') {
         fail($thumbError);
     }
 
-    // Optional: remember which slide this thumbnail was made from (an explicit cover choice).
-    // Automatic generation omits it, so it never changes a saved choice.
+    // Optional explicit cover choice: `cover` = the slide this thumbnail was made from, or
+    // `custom` = an uploaded picture. Automatic generation sends neither, so it never changes
+    // a saved choice.
     $cover = $_POST['cover'] ?? null;
-    if ($cover !== null) {
-        if (game_cover(['coverSlide' => $cover]) !== $cover || !is_file($dir . '/' . $cover)) {
+    $custom = ($_POST['custom'] ?? '') === '1';
+    if ($cover !== null && $custom) {
+        fail('Choose either a slide or a custom picture.');
+    }
+    if ($cover !== null || $custom) {
+        if ($cover !== null && (game_cover(['coverSlide' => $cover]) !== $cover || !is_file($dir . '/' . $cover))) {
             fail('Invalid cover slide.');
         }
         $config = read_config($dir);
@@ -335,8 +340,11 @@ if (($_POST['action'] ?? '') === 'set_thumbnail') {
             $config = default_config(basename($dir), $categories);
         }
         $config['created'] = $config['created'] ?? game_created($dir, null);
-        unset($config['customCover']); // a slide cover replaces any custom picture
-        if ($cover === '0001.jpg') {
+        unset($config['customCover']); // each choice replaces the previous one
+        if ($custom) {
+            $config['customCover'] = true;
+            unset($config['coverSlide']);
+        } elseif ($cover === '0001.jpg') {
             unset($config['coverSlide']); // back to the default
         } else {
             $config['coverSlide'] = $cover;
@@ -348,7 +356,13 @@ if (($_POST['action'] ?? '') === 'set_thumbnail') {
     if (!store_game_thumbnail($dir, $file)) {
         fail('Could not save the thumbnail.', 500);
     }
-    respond(['success' => true, 'thumbVersion' => game_thumb_version($dir), 'coverSlide' => game_cover(read_config($dir))]);
+    $saved = read_config($dir);
+    respond([
+        'success' => true,
+        'thumbVersion' => game_thumb_version($dir),
+        'coverSlide' => game_cover($saved),
+        'customCover' => !empty($saved['customCover']),
+    ]);
 }
 
 if (($_POST['action'] ?? '') === 'replace_slides') {

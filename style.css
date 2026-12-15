@@ -1269,3 +1269,29 @@ label {
     width: min(100%, 280px);
   }
 }
+
+/* Manage Games: icon controls under each card's thumbnail */
+.manage-thumb-col {
+  flex: 0 0 160px;
+  width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.manage-thumb-col .manage-thumb {
+  flex: none;
+  width: 100%;
+}
+
+.manage-icon-btn {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 720px) {
+  .manage-thumb-col {
+    flex: none;
+    width: min(100%, 240px);
+  }
+}

@@ -119,7 +119,7 @@ function renderGameCard(game) {
     badges.push(el('span', { class: 'manage-badge warn', text: `${game.imageCount} of 53 images` }));
   }
   if (game.customCover) {
-    badges.push(el('span', { class: 'manage-badge', text: 'Custom picture icon' }));
+    badges.push(el('span', { class: 'manage-badge manage-custom-badge', text: 'Custom picture icon' }));
   }
   if (!game.hasConfig) {
     badges.push(el('span', { class: 'manage-badge', text: 'Legacy (no game.json)' }));
@@ -127,6 +127,20 @@ function renderGameCard(game) {
 
   const thumb = el('div', { class: 'game-tile-thumb manage-thumb' });
   fillThumb(thumb, game);
+
+  const pictureInput = el('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+  pictureInput.addEventListener('change', async () => {
+    const file = pictureInput.files[0];
+    pictureInput.value = ''; // so choosing the same picture again still fires
+    if (file) await setCustomPicture(game, file, card);
+  });
+  const iconButtons = [
+    el('button', { type: 'button', class: 'btn btn-secondary manage-icon-btn', text: 'Upload picture', title: 'Use your own picture as this game\'s icon', onclick: () => pictureInput.click() }),
+  ];
+  if (game.customCover) {
+    iconButtons.push(el('button', { type: 'button', class: 'btn btn-secondary manage-icon-btn manage-reset-btn', text: 'Use first clue', onclick: () => resetCover(game, card) }));
+  }
+  const thumbColumn = el('div', { class: 'manage-thumb-col' }, [thumb, ...iconButtons, pictureInput]);
 
   const info = el('div', {}, [
     el('h3', { text: game.name }),
@@ -147,15 +161,16 @@ function renderGameCard(game) {
     el('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', onclick: () => deleteGame(game) }),
   ]);
 
-  return el('div', { class: 'manage-game', 'data-name': game.name }, [
+  const card = el('div', { class: 'manage-game', 'data-name': game.name }, [
     el('div', { class: 'manage-game-row' }, [
-      thumb,
+      thumbColumn,
       el('div', { class: 'manage-game-main' }, [
         el('div', { class: 'manage-game-header' }, [info, actions]),
       ]),
     ]),
     panel,
   ]);
+  return card;
 }
 
 // ---- View: mini board; click a cell (or a Final Jeopardy slide) to see its images ----
@@ -230,6 +245,35 @@ const viewPanel = {
   },
 };
 
+// Use an uploaded picture as the game's icon (centre-cropped to 16:9)
+async function setCustomPicture(game, file, card) {
+  setManageStatus('');
+  try {
+    const canvas = await pictureToCoverCanvas(file);
+    const result = await uploadThumbnailCanvas(game, canvas, { custom: '1' });
+    Object.assign(game, { thumbVersion: result.thumbVersion, coverSlide: result.coverSlide, customCover: true });
+    updateThumbViews(game);
+    card.replaceWith(renderGameCard(game)); // refresh the card so its buttons and badge match
+    setManageStatus(`Icon for "${game.name}" is now your picture.`);
+  } catch (error) {
+    setManageStatus(error.message, true);
+  }
+}
+
+// Go back to the first clue as the icon
+async function resetCover(game, card) {
+  setManageStatus('');
+  try {
+    game.thumbVersion = await createThumbnail(game, '0001.jpg', true);
+    Object.assign(game, { coverSlide: '0001.jpg', customCover: false });
+    updateThumbViews(game);
+    card.replaceWith(renderGameCard(game));
+    setManageStatus(`Icon for "${game.name}" is back to the first clue.`);
+  } catch (error) {
+    setManageStatus(error.message, true);
+  }
+}
+
 // Make `file` the game's cover: build the thumbnail from it and remember the choice
 async function setCover(game, file, button, rerender) {
   button.disabled = true;
@@ -237,9 +281,16 @@ async function setCover(game, file, button, rerender) {
   setManageStatus('');
   try {
     game.thumbVersion = await createThumbnail(game, file, true);
+    const hadCustom = game.customCover;
     game.coverSlide = file;
     game.customCover = false;
     updateThumbViews(game);
+    if (hadCustom) {
+      // The card's "Custom picture" badge and "Use first clue" button no longer apply
+      const card = document.querySelector(`.manage-game[data-name="${CSS.escape(game.name)}"]`);
+      card?.querySelector('.manage-reset-btn')?.remove();
+      card?.querySelector('.manage-custom-badge')?.remove();
+    }
     setManageStatus(`Cover for "${game.name}" is now slide ${file}.`);
     rerender();
   } catch (error) {

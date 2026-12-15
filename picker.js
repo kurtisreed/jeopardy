@@ -170,6 +170,13 @@ async function createThumbnail(game, slideFile = game.coverSlide || '0001.jpg', 
   canvas.width = THUMB_WIDTH;
   canvas.height = Math.round((img.naturalHeight * THUMB_WIDTH) / img.naturalWidth);
   canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  const result = await uploadThumbnailCanvas(game, canvas, saveCover ? { cover: slideFile } : {});
+  return result.thumbVersion;
+}
+
+// Uploads a thumbnail canvas for a game. `extra` carries an explicit cover choice:
+// { cover: '0007.jpg' } for a slide, or { custom: '1' } for an uploaded picture.
+async function uploadThumbnailCanvas(game, canvas, extra = {}) {
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
   canvas.width = canvas.height = 0;
 
@@ -177,8 +184,31 @@ async function createThumbnail(game, slideFile = game.coverSlide || '0001.jpg', 
   formData.append('action', 'set_thumbnail');
   formData.append('name', game.name);
   formData.append('thumb', blob, 'thumb.jpg');
-  if (saveCover) formData.append('cover', slideFile);
-  return (await manageUpload(formData)).thumbVersion;
+  Object.entries(extra).forEach(([key, value]) => formData.append(key, value));
+  return manageUpload(formData);
+}
+
+// Reads a picture file and returns a THUMB_WIDTH x 16:9 canvas, centre-cropped ("cover" fit).
+// Throws an Error with a user-facing message if the picture can't be used.
+async function pictureToCoverCanvas(file) {
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('That picture is too large (15 MB max).');
+  }
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch (error) {
+    throw new Error('Could not read that picture. Try a JPG or PNG.');
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = THUMB_WIDTH;
+  canvas.height = Math.round((THUMB_WIDTH * 9) / 16);
+  const scale = Math.max(canvas.width / bitmap.width, canvas.height / bitmap.height);
+  const w = bitmap.width * scale;
+  const h = bitmap.height * scale;
+  canvas.getContext('2d').drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+  bitmap.close();
+  return canvas;
 }
 
 // Refresh every place a game's thumbnail is shown (picker tile and Manage Games card)
