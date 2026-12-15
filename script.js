@@ -994,12 +994,6 @@ async function loadSubfolders() {
       selectedFolderName = this.value;
       const gameConfigSection = document.getElementById('game-config-section');
 
-      if (selectedFolderName === 'new-game') {
-        document.getElementById('openingmodal').style.display = 'none';
-        document.getElementById('uploadModal').style.display = 'block';
-        return;
-      }
-
       if (selectedFolderName) {
         // Try loading game.json first, fall back to categories.txt
         const configLoaded = await loadGameConfig(selectedFolderName);

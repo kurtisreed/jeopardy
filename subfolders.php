@@ -10,7 +10,5 @@ foreach ($subfolders as $folder) {
     echo '<option value="' . htmlspecialchars($folderName) . '">' . htmlspecialchars($folderName) . '</option>';
 }
 
-echo '<option value="new-game" id="upload-new-game">Upload new game</option>';
-
 echo '</select>';
 ?>

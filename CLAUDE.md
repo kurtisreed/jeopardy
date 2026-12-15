@@ -31,7 +31,7 @@ This is a web-based Jeopardy game application built with vanilla JavaScript, HTM
 - **upload.php**: Receives a ZIP of 53 JPEGs (no server-side PDF/Imagick conversion), validates the count, extracts to `./Games/{name}/`, and generates `game.json` and `categories.txt`. Uses PHP `ZipArchive`.
 - **convert_pdf.py**: Optional local PyMuPDF script that converts a 53-page PDF to an upload-ready ZIP (faster backup to the in-browser conversion)
 - **save_categories.php**: Saves category names to `categories.txt` in game folders
-- **subfolders.php**: Dynamically generates dropdown of available games from `./Games/` directory
+- **subfolders.php**: Dynamically generates dropdown of available games from `./Games/` directory (new games are uploaded from Manage Games, not from this dropdown)
 - **authenticate.php**: Verifies the PIN against the bcrypt hash in `config.php` (git-ignored; copy `config.example.php` and set `pin_hash`), starts a session, and rate-limits guesses per IP (5 failures = 15 min lockout)
 - **manage_games.php**: JSON API behind the login session for the Manage Games modal. `GET` lists games (categories, Daily Double, image count, `game.json` slides map); `POST {action:'update'}` renames and/or changes categories and Daily Double location (creating `game.json` for legacy games); `POST {action:'delete'}` removes a game folder. `POST` multipart `{action:'replace_slides', name, slides}` replaces all 53 slides from a ZIP (validated and staged first, rolled back on failure; stamps `slidesVersion` in `game.json`). Names are only ever matched against the real `Games/` directory listing, never used as paths
 - **auth.php**: Shared helpers (`require_auth()`, session settings, lockout tracking). `upload.php`, `save_categories.php`, and `generate_game_configs.php` (browser access) all call `require_auth()` and return 401 without a valid login session (8 hours)
@@ -136,7 +136,7 @@ Then navigate to `http://localhost:8000/index.html`
 1. Use the provided Google Slides template (link in upload modal)
 2. Create exactly 53 slides following the image numbering convention
 3. Export as PDF
-4. Upload via the application's upload modal:
+4. Open Manage Games (button on the opening screen) → Upload New Game:
    - Enter game name
    - Enter all 5 category names
    - **Select Daily Double location** (category and point value dropdowns)

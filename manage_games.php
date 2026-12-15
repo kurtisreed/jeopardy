@@ -292,7 +292,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 // Replace slides arrives as multipart/form-data (it carries a file), everything else as JSON
-if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+// (A multipart body that PHP discarded for exceeding post_max_size leaves $_POST and $_FILES empty.
+// JSON requests also leave them empty, so only treat multipart bodies as "too large".)
+$isMultipart = stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data') === 0;
+if ($isMultipart && empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
     fail('The upload is larger than this server allows (post_max_size is ' . ini_get('post_max_size') . ').', 413);
 }
 if (($_POST['action'] ?? '') === 'replace_slides') {

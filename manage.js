@@ -97,15 +97,19 @@ function renderManageList() {
 
 function renderGameCard(game) {
   const panel = el('div', { class: 'manage-panel hidden' });
+  const close = () => {
+    panel.replaceChildren();
+    panel.classList.add('hidden');
+  };
   const toggle = (build) => {
     const wasOpen = !panel.classList.contains('hidden') && panel.dataset.kind === build.kind;
-    panel.replaceChildren();
     if (wasOpen) {
-      panel.classList.add('hidden');
+      close();
       return;
     }
+    panel.replaceChildren();
     panel.dataset.kind = build.kind;
-    panel.appendChild(build.render(game));
+    panel.appendChild(build.render(game, close));
     panel.classList.remove('hidden');
   };
 
@@ -205,7 +209,7 @@ const viewPanel = {
 
 const editPanel = {
   kind: 'edit',
-  render(game) {
+  render(game, close) {
     const nameInput = el('input', { type: 'text', maxlength: '50', value: game.name, required: '' });
     const catInputs = [0, 1, 2, 3, 4].map(i =>
       el('input', { type: 'text', maxlength: '100', value: game.categories[i] || '', required: '', placeholder: `Category ${i + 1}` }));
@@ -229,6 +233,7 @@ const editPanel = {
       el('div', { class: 'manage-dd-row' }, [field('Daily Double category', ddCategory), field('Daily Double value', ddValue)]),
       el('div', { class: 'manage-actions' }, [
         el('button', { type: 'submit', class: 'btn btn-gold', text: 'Save Changes' }),
+        el('button', { type: 'button', class: 'btn btn-secondary', text: 'Cancel', onclick: close }),
       ]),
     ]);
 
