@@ -23,7 +23,7 @@ This is a web-based Jeopardy game application built with vanilla JavaScript, HTM
   - Opening modal (`openingmodal`) - game setup and configuration
   - Upload modal (`uploadModal`) - new game creation with DD location selector
 - **Client-side PDF conversion**: `convertPdfToZip()` uses PDF.js (3.11.174) to render each PDF page at 300 DPI to a JPEG and JSZip to bundle them; `handleUploadFormSubmit()` runs this (with a progress bar) then POSTs the ZIP to `upload.php`. If the user selects a `.zip` directly, it is uploaded as-is. PDF.js and JSZip load from cdnjs in `index.html`.
-- **Manage Games** (`manage.js`): "Manage Games" button on the opening modal opens `manageModal` with a card per game. View = mini board (click a square to see its question/answer slides, Daily Double in gold, Final Jeopardy slides); Edit = rename, categories, Daily Double location; Delete = confirm then remove. Renames/deletes also update the saved "Resume Previous Game" state (`syncSavedGame()`). To replace a game's slides, re-upload it under the same name via Upload New Game
+- **Manage Games** (`manage.js`): "Manage Games" button on the opening modal opens `manageModal` with a card per game. View = mini board (click a square to see its question/answer slides, Daily Double in gold, Final Jeopardy slides); Edit = rename, categories, Daily Double location; Delete = confirm then remove. Renames/deletes also update the saved "Resume Previous Game" state (`syncSavedGame()`). Replace Slides = upload a 53-page PDF (converted in the browser by `convertPdfToZip()`) or a ZIP to overwrite all slides while keeping the name, categories, and Daily Double
 - **Image-based gameplay**: Questions and answers are JPEG images loaded from `./Games/{folderName}/` directories
 - **Dynamic team support**: UI automatically adjusts for 2 or 3 teams by removing elements with `.remove` class
 
@@ -33,8 +33,10 @@ This is a web-based Jeopardy game application built with vanilla JavaScript, HTM
 - **save_categories.php**: Saves category names to `categories.txt` in game folders
 - **subfolders.php**: Dynamically generates dropdown of available games from `./Games/` directory
 - **authenticate.php**: Verifies the PIN against the bcrypt hash in `config.php` (git-ignored; copy `config.example.php` and set `pin_hash`), starts a session, and rate-limits guesses per IP (5 failures = 15 min lockout)
-- **manage_games.php**: JSON API behind the login session for the Manage Games modal. `GET` lists games (categories, Daily Double, image count, `game.json` slides map); `POST {action:'update'}` renames and/or changes categories and Daily Double location (creating `game.json` for legacy games); `POST {action:'delete'}` removes a game folder. Names are only ever matched against the real `Games/` directory listing, never used as paths
+- **manage_games.php**: JSON API behind the login session for the Manage Games modal. `GET` lists games (categories, Daily Double, image count, `game.json` slides map); `POST {action:'update'}` renames and/or changes categories and Daily Double location (creating `game.json` for legacy games); `POST {action:'delete'}` removes a game folder. `POST` multipart `{action:'replace_slides', name, slides}` replaces all 53 slides from a ZIP (validated and staged first, rolled back on failure; stamps `slidesVersion` in `game.json`). Names are only ever matched against the real `Games/` directory listing, never used as paths
 - **auth.php**: Shared helpers (`require_auth()`, session settings, lockout tracking). `upload.php`, `save_categories.php`, and `generate_game_configs.php` (browser access) all call `require_auth()` and return 401 without a valid login session (8 hours)
+
+**Slide cache-busting:** `game.json` may contain `slidesVersion` (a timestamp set by Replace Slides and by new uploads). `slideUrl()` in `script.js` (and `gameImageUrl()` in `manage.js`) append it as `?v=` so browsers don't show stale slides after a replace. Always build slide URLs through `slideUrl()`.
 
 ### File Structure Convention
 Each game in `./Games/{gameName}/` contains:

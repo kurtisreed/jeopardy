@@ -16,8 +16,8 @@ function el(tag, props = {}, children = []) {
   return node;
 }
 
-function gameImageUrl(gameName, file) {
-  return `./Games/${encodeURIComponent(gameName)}/${file}`;
+function gameImageUrl(game, file) {
+  return `./Games/${encodeURIComponent(game.name)}/${file}` + (game.slidesVersion ? `?v=${game.slidesVersion}` : '');
 }
 
 function setManageStatus(message, isError = false) {
@@ -31,6 +31,18 @@ async function manageRequest(body) {
     ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
     : { method: 'GET' };
   const response = await fetch('manage_games.php', options);
+  let data;
+  try {
+    data = await response.json();
+  } catch (e) {
+    throw new Error(`Server error: ${response.status}`);
+  }
+  if (!data.success) throw new Error(data.message || `Server error: ${response.status}`);
+  return data;
+}
+
+async function manageUpload(formData) {
+  const response = await fetch('manage_games.php', { method: 'POST', body: formData });
   let data;
   try {
     data = await response.json();
@@ -121,6 +133,7 @@ function renderGameCard(game) {
       el('div', { class: 'manage-actions' }, [
         el('button', { type: 'button', class: 'btn btn-secondary', text: 'View', onclick: () => toggle(viewPanel) }),
         el('button', { type: 'button', class: 'btn btn-secondary', text: 'Edit', onclick: () => toggle(editPanel) }),
+        el('button', { type: 'button', class: 'btn btn-secondary', text: 'Replace Slides', onclick: () => toggle(replacePanel) }),
         el('button', { type: 'button', class: 'btn btn-danger', text: 'Delete', onclick: () => deleteGame(game) }),
       ]),
     ]),
@@ -142,7 +155,7 @@ const viewPanel = {
         el('h4', { text: label }),
         el('div', { class: 'manage-slides' }, files.map(([caption, file]) =>
           el('figure', {}, [
-            el('img', { src: gameImageUrl(game.name, file), alt: `${label} ${caption}`, loading: 'lazy' }),
+            el('img', { src: gameImageUrl(game, file), alt: `${label} ${caption}`, loading: 'lazy' }),
             el('figcaption', { text: `${caption} (${file})` }),
           ])
         ))
@@ -237,6 +250,73 @@ const editPanel = {
       } catch (error) {
         setManageStatus(error.message, true);
         submit.disabled = false;
+      }
+    });
+
+    return form;
+  },
+};
+
+// ---- Replace slides: swap in a new set of 53 slides (PDF or ZIP), keeping name/categories/Daily Double ----
+
+const replacePanel = {
+  kind: 'replace',
+  render(game) {
+    const fileInput = el('input', { type: 'file', accept: '.pdf,.zip,application/pdf,application/zip', required: '' });
+    const progressText = el('p', { class: 'manage-meta hidden' });
+    const bar = el('div', { class: 'manage-progress-bar' });
+    const progress = el('div', { class: 'manage-progress hidden' }, [bar]);
+    const submit = el('button', { type: 'submit', class: 'btn btn-gold', text: 'Replace Slides' });
+
+    const form = el('form', { class: 'manage-edit' }, [
+      el('p', { class: 'manage-meta', text: 'Upload a 53-page PDF or a ZIP of 53 JPEGs. All existing slides are overwritten; the name, categories and Daily Double stay as they are.' }),
+      el('div', { class: 'form-group' }, [el('label', { text: 'New slides (PDF or ZIP)' }), fileInput]),
+      progressText,
+      progress,
+      el('div', { class: 'manage-actions' }, [submit]),
+    ]);
+
+    const setProgress = (text, percent) => {
+      progressText.textContent = text;
+      progressText.classList.remove('hidden');
+      progress.classList.remove('hidden');
+      bar.style.width = `${percent}%`;
+    };
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const file = fileInput.files[0];
+      if (!file) return;
+      if (!window.confirm(`Replace all slides in "${game.name}" with the contents of "${file.name}"?\n\nThe existing slides will be overwritten and this cannot be undone.`)) return;
+
+      submit.disabled = true;
+      fileInput.disabled = true;
+      setManageStatus('');
+      try {
+        let upload = file;
+        if (/\.pdf$/i.test(file.name)) {
+          setProgress('Reading PDF...', 0);
+          upload = await convertPdfToZip(file, (page, total) =>
+            setProgress(`Rendering page ${page} of ${total}...`, Math.round((page / total) * 90)));
+        } else if (!/\.zip$/i.test(file.name)) {
+          throw new Error('Please choose a PDF or a ZIP file.');
+        }
+
+        setProgress('Uploading...', 95);
+        const formData = new FormData();
+        formData.append('action', 'replace_slides');
+        formData.append('name', game.name);
+        formData.append('slides', upload, upload.name || 'slides.zip');
+        await manageUpload(formData);
+
+        setManageStatus(`Replaced the slides in "${game.name}".`);
+        await refreshManageList();
+      } catch (error) {
+        setManageStatus(error.message, true);
+        progress.classList.add('hidden');
+        progressText.classList.add('hidden');
+        submit.disabled = false;
+        fileInput.disabled = false;
       }
     });
 

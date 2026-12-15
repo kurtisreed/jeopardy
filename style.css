@@ -945,3 +945,18 @@ label {
   grid-template-columns: 1fr 1fr;
   gap: 1rem;
 }
+
+.manage-progress {
+  width: 100%;
+  background: var(--border-color);
+  border-radius: 8px;
+  margin: 0.25rem 0 1rem;
+}
+
+.manage-progress-bar {
+  height: 8px;
+  width: 0%;
+  background: var(--jeopardy-gold);
+  border-radius: 8px;
+  transition: width 0.2s ease;
+}

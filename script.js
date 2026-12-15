@@ -63,6 +63,13 @@ function updateUndoButton() {
   btn.textContent = last ? `Undo: ${last.label}` : 'Undo';
 }
 
+// Slide image URL. game.json's slidesVersion changes whenever slides are replaced, which
+// busts the browser cache so the new images show up.
+function slideUrl(folderName, file) {
+  const version = gameConfig?.slidesVersion;
+  return `./Games/${folderName}/${file}` + (version ? `?v=${version}` : '');
+}
+
 // Game State Persistence
 function saveGameState() {
   const stateToSave = {
@@ -349,8 +356,8 @@ function showDDQuestion(teamIndex) {
         answerImage: '0038.jpg'
     };
 
-    const picPath = `./Games/${selectedFolderName}/${ddConfig.questionImage}`;
-    const nextPicPath = `./Games/${selectedFolderName}/${ddConfig.answerImage}`;
+    const picPath = slideUrl(selectedFolderName, ddConfig.questionImage);
+    const nextPicPath = slideUrl(selectedFolderName, ddConfig.answerImage);
     dailyDoubleTeamIndex = teamIndex;
     ddPrevControlId = gameState.controlTeamId;
     setControl(gameState.teams[teamIndex].id); // DD team keeps control whether right or wrong
@@ -404,8 +411,8 @@ function addTeamValue(teamId, value) {
 }
 
 function openModal(value, pic, nextPic) {
-  const picPath = `./Games/${selectedFolderName}/${pic}`;
-  const nextPicPath = `./Games/${selectedFolderName}/${nextPic}`;
+  const picPath = slideUrl(selectedFolderName, pic);
+  const nextPicPath = slideUrl(selectedFolderName, nextPic);
 
   document.getElementById('title').textContent = value;
   slide.src = picPath;
@@ -465,7 +472,7 @@ function openFJModal() {
     answerImage: '0053.jpg'
   };
 
-  const fjPicName = `./Games/${selectedFolderName}/${fjConfig.categoryImage}`;
+  const fjPicName = slideUrl(selectedFolderName, fjConfig.categoryImage);
   fjSlide.src = fjPicName;
   fjSlide.dataset.clueImage = fjConfig.clueImage;
   fjSlide.dataset.answerImage = fjConfig.answerImage;
@@ -478,7 +485,7 @@ function openFJModal() {
 
 function showFJClue(event) {
   const clueImage = fjSlide.dataset.clueImage || '0052.jpg';
-  fjSlide.src = `./Games/${selectedFolderName}/${clueImage}`;
+  fjSlide.src = slideUrl(selectedFolderName, clueImage);
   event.stopPropagation();
 
   document.getElementById('fjclue').style.visibility = 'hidden';
@@ -487,7 +494,7 @@ function showFJClue(event) {
 
 function showFJAnswer(event) {
   const answerImage = fjSlide.dataset.answerImage || '0053.jpg';
-  fjSlide.src = `./Games/${selectedFolderName}/${answerImage}`;
+  fjSlide.src = slideUrl(selectedFolderName, answerImage);
   event.stopPropagation();
 
   document.getElementById('fjanswer').style.visibility = 'hidden';
@@ -496,7 +503,7 @@ function showFJAnswer(event) {
 
 function points() {
   const fjConfig = gameConfig?.finalJeopardy || { categoryImage: '0051.jpg' };
-  fjSlide.src = `./Games/${selectedFolderName}/${fjConfig.categoryImage}`;
+  fjSlide.src = slideUrl(selectedFolderName, fjConfig.categoryImage);
   document.getElementById('fjmodal').style.display = 'none';
   openFJScoring();
 }
@@ -687,7 +694,7 @@ function preloadImages(folderName) {
   const totalImages = 53;
   for (let i = 1; i <= totalImages; i++) {
     const imageNumber = i.toString().padStart(4, '0');
-    const imgSrc = `./Games/${folderName}/${imageNumber}.jpg`;
+    const imgSrc = slideUrl(folderName, `${imageNumber}.jpg`);
     const img = new Image();
     img.src = imgSrc;
   }

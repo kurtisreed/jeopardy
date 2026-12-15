@@ -176,6 +176,7 @@ function generateGameConfig($folder_name, $categories, $dd_category = 4, $dd_val
     $config = [
         'version' => '1.0',
         'name' => $folder_name,
+        'slidesVersion' => time(),
         'categories' => $categories,
         'pointValues' => $pointValues,
         'dailyDouble' => [

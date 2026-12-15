@@ -129,9 +129,129 @@ function game_summary($dir)
         'dailyDouble' => $config['dailyDouble'] ?? ['category' => 4, 'pointValue' => 400, 'questionImage' => '0037.jpg', 'answerImage' => '0038.jpg'],
         'finalJeopardy' => $config['finalJeopardy'] ?? ['categoryImage' => '0051.jpg', 'clueImage' => '0052.jpg', 'answerImage' => '0053.jpg'],
         'questions' => $config['questions'] ?? default_config(basename($dir), $categories)['questions'],
+        'slidesVersion' => $config['slidesVersion'] ?? null,
         'imageCount' => count($images),
         'modified' => filemtime($dir),
     ];
+}
+
+const MAX_SLIDE_BYTES = 25 * 1024 * 1024;   // per image
+const MAX_TOTAL_BYTES = 600 * 1024 * 1024;  // all 53 images together
+
+// Stamp the game so browsers re-fetch slides whose files were just replaced.
+function touch_slides_version($dir)
+{
+    $config = read_config($dir);
+    if ($config === null) {
+        $categories = read_categories($dir);
+        if (count($categories) !== 5) {
+            return; // legacy game with no usable categories: nothing to stamp
+        }
+        $config = default_config(basename($dir), $categories);
+    }
+    $config['slidesVersion'] = time();
+    write_file_atomic($dir . '/game.json', json_encode($config, JSON_PRETTY_PRINT));
+}
+
+// Replace all 53 slides of a game from an uploaded ZIP. Everything is validated and staged
+// before the game folder is touched, and the swap is rolled back if it fails part-way.
+// Returns an error message, or null on success.
+function replace_slides($dir, $zipPath)
+{
+    $zip = new ZipArchive();
+    if ($zip->open($zipPath) !== true) {
+        return 'Could not open the ZIP file.';
+    }
+
+    $entries = []; // slide number => zip entry name
+    $total = 0;
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $entry = $zip->getNameIndex($i);
+        if (!preg_match('/^(\d{4})\.jpg$/i', basename($entry), $m)) {
+            continue;
+        }
+        $number = (int) $m[1];
+        if ($number < 1 || $number > 53) {
+            continue;
+        }
+        if (isset($entries[$number])) {
+            $zip->close();
+            return sprintf('The ZIP contains slide %04d more than once.', $number);
+        }
+        $size = $zip->statIndex($i)['size'];
+        $total += $size;
+        if ($size > MAX_SLIDE_BYTES || $total > MAX_TOTAL_BYTES) {
+            $zip->close();
+            return 'The ZIP is larger than the allowed size.';
+        }
+        if ($zip->getFromIndex($i, 3) !== "\xFF\xD8\xFF") {
+            $zip->close();
+            return sprintf('Slide %04d.jpg is not a valid JPEG.', $number);
+        }
+        $entries[$number] = $entry;
+    }
+    if (count($entries) !== 53) {
+        $zip->close();
+        return 'The ZIP should contain exactly 53 JPEG slides (0001.jpg to 0053.jpg), found ' . count($entries) . '.';
+    }
+
+    $work = __DIR__ . '/uploads/replace_' . bin2hex(random_bytes(6));
+    $staged = $work . '/new';
+    $backup = $work . '/old';
+    if (!mkdir($staged, 0755, true) || !mkdir($backup, 0755, true)) {
+        $zip->close();
+        return 'Could not create a temporary folder (is ./uploads writable?).';
+    }
+
+    $error = null;
+    $backedUp = [];
+    $placed = [];
+    try {
+        // Stage the new slides under names we choose, never under zip-supplied paths
+        foreach ($entries as $number => $entry) {
+            $name = sprintf('%04d.jpg', $number);
+            $in = $zip->getStream($entry);
+            $out = fopen($staged . '/' . $name, 'wb');
+            if (!$in || !$out || stream_copy_to_stream($in, $out) === false) {
+                throw new RuntimeException('Could not read slide ' . $name . ' from the ZIP.');
+            }
+            fclose($in);
+            fclose($out);
+        }
+
+        // Swap: move old slides aside, then move new ones in
+        foreach (array_keys($entries) as $number) {
+            $name = sprintf('%04d.jpg', $number);
+            if (is_file($dir . '/' . $name)) {
+                if (!rename($dir . '/' . $name, $backup . '/' . $name)) {
+                    throw new RuntimeException('Could not move the existing slide ' . $name . ' aside.');
+                }
+                $backedUp[] = $name;
+            }
+        }
+        foreach (array_keys($entries) as $number) {
+            $name = sprintf('%04d.jpg', $number);
+            if (!rename($staged . '/' . $name, $dir . '/' . $name)) {
+                throw new RuntimeException('Could not write slide ' . $name . ' to the game folder.');
+            }
+            $placed[] = $name;
+        }
+    } catch (RuntimeException $e) {
+        foreach ($placed as $name) {
+            @unlink($dir . '/' . $name);
+        }
+        foreach ($backedUp as $name) {
+            @rename($backup . '/' . $name, $dir . '/' . $name);
+        }
+        $error = $e->getMessage() . ' Nothing was changed.';
+    }
+
+    $zip->close();
+    delete_tree($work);
+    if ($error === null) {
+        touch_slides_version($dir);
+    }
+    return $error;
 }
 
 function require_auth_json()
@@ -169,6 +289,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     fail('Invalid request method.', 405);
+}
+
+// Replace slides arrives as multipart/form-data (it carries a file), everything else as JSON
+if (empty($_POST) && empty($_FILES) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    fail('The upload is larger than this server allows (post_max_size is ' . ini_get('post_max_size') . ').', 413);
+}
+if (($_POST['action'] ?? '') === 'replace_slides') {
+    $dir = find_game((string) ($_POST['name'] ?? ''));
+    if ($dir === null) {
+        fail('Game not found.', 404);
+    }
+    $file = $_FILES['slides'] ?? null;
+    if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
+        fail('The slides file did not upload (error ' . ($file['error'] ?? 'none') . ').');
+    }
+    ini_set('max_execution_time', 300);
+    $error = replace_slides($dir, $file['tmp_name']);
+    if ($error !== null) {
+        fail($error, 400);
+    }
+    respond(['success' => true, 'game' => game_summary($dir)]);
 }
 
 $data = json_decode(file_get_contents('php://input'), true);
