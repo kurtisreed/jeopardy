@@ -134,6 +134,7 @@ function game_summary($dir)
         'created' => game_created($dir, $config),
         'thumbVersion' => game_thumb_version($dir),
         'coverSlide' => game_cover($config),
+        'customCover' => !empty($config['customCover']),
         'imageCount' => count($images),
         'modified' => game_modified($dir),
     ];
@@ -255,7 +256,10 @@ function replace_slides($dir, $zipPath)
     $zip->close();
     delete_tree($work);
     if ($error === null) {
-        @unlink($dir . '/thumb.jpg'); // the picker regenerates it from the new first slide
+        // A slide-based thumbnail is rebuilt from the new slides; a custom picture stays
+        if (empty((read_config($dir) ?? [])['customCover'])) {
+            @unlink($dir . '/thumb.jpg');
+        }
         touch_slides_version($dir, $created);
     }
     return $error;
@@ -310,13 +314,9 @@ if (($_POST['action'] ?? '') === 'set_thumbnail') {
     if ($dir === null) {
         fail('Game not found.', 404);
     }
-    $file = $_FILES['thumb'] ?? null;
-    if (!$file || $file['error'] !== UPLOAD_ERR_OK || $file['size'] > 400 * 1024) {
-        fail('The thumbnail did not upload or is too large.');
-    }
-    $info = @getimagesize($file['tmp_name']);
-    if (!$info || $info[2] !== IMAGETYPE_JPEG || $info[0] > 800 || $info[1] > 800) {
-        fail('The thumbnail must be a JPEG no larger than 800px.');
+    $file = $_FILES['thumb'] ?? ['error' => UPLOAD_ERR_NO_FILE];
+    if (($thumbError = thumbnail_upload_error($file)) !== null) {
+        fail($thumbError);
     }
 
     // Optional: remember which slide this thumbnail was made from (an explicit cover choice).
@@ -335,6 +335,7 @@ if (($_POST['action'] ?? '') === 'set_thumbnail') {
             $config = default_config(basename($dir), $categories);
         }
         $config['created'] = $config['created'] ?? game_created($dir, null);
+        unset($config['customCover']); // a slide cover replaces any custom picture
         if ($cover === '0001.jpg') {
             unset($config['coverSlide']); // back to the default
         } else {
@@ -344,9 +345,7 @@ if (($_POST['action'] ?? '') === 'set_thumbnail') {
             fail('Could not save the cover choice. Check folder permissions.', 500);
         }
     }
-    $tmp = $dir . '/thumb.jpg.tmp' . getmypid();
-    if (!move_uploaded_file($file['tmp_name'], $tmp) || !rename($tmp, $dir . '/thumb.jpg')) {
-        @unlink($tmp);
+    if (!store_game_thumbnail($dir, $file)) {
         fail('Could not save the thumbnail.', 500);
     }
     respond(['success' => true, 'thumbVersion' => game_thumb_version($dir), 'coverSlide' => game_cover(read_config($dir))]);

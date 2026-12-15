@@ -188,6 +188,7 @@ function updateThumbViews(game) {
     if (other.name === game.name) {
       other.thumbVersion = game.thumbVersion;
       other.coverSlide = game.coverSlide;
+      other.customCover = game.customCover;
     }
   }));
   document.querySelectorAll('.game-tile, .manage-game').forEach(node => {

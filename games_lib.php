@@ -38,3 +38,28 @@ function game_modified($dir)
     }
     return $times ? max($times) : filemtime($dir);
 }
+
+// Thumbnail uploads (picker icons): JPEG, at most 800px, at most 400KB.
+// Returns an error message, or null if the uploaded file is acceptable.
+function thumbnail_upload_error(array $file)
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || $file['size'] > 400 * 1024) {
+        return 'The thumbnail did not upload or is too large.';
+    }
+    $info = @getimagesize($file['tmp_name']);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG || $info[0] > 800 || $info[1] > 800) {
+        return 'The thumbnail must be a JPEG no larger than 800px.';
+    }
+    return null;
+}
+
+// Saves a validated upload as {dir}/thumb.jpg (via a temp file, so it's never half-written).
+function store_game_thumbnail($dir, array $file)
+{
+    $tmp = $dir . '/thumb.jpg.tmp' . getmypid();
+    if (!move_uploaded_file($file['tmp_name'], $tmp) || !rename($tmp, $dir . '/thumb.jpg')) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+}

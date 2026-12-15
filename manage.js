@@ -118,6 +118,9 @@ function renderGameCard(game) {
   if (game.imageCount !== 53) {
     badges.push(el('span', { class: 'manage-badge warn', text: `${game.imageCount} of 53 images` }));
   }
+  if (game.customCover) {
+    badges.push(el('span', { class: 'manage-badge', text: 'Custom picture icon' }));
+  }
   if (!game.hasConfig) {
     badges.push(el('span', { class: 'manage-badge', text: 'Legacy (no game.json)' }));
   }
@@ -168,7 +171,7 @@ const viewPanel = {
       preview.replaceChildren(
         el('h4', { text: label }),
         el('div', { class: 'manage-slides' }, files.map(([caption, file]) => {
-          const isCover = (game.coverSlide || '0001.jpg') === file;
+          const isCover = !game.customCover && (game.coverSlide || '0001.jpg') === file;
           const coverButton = el('button', {
             type: 'button',
             class: 'btn btn-secondary manage-cover-btn',
@@ -235,6 +238,7 @@ async function setCover(game, file, button, rerender) {
   try {
     game.thumbVersion = await createThumbnail(game, file, true);
     game.coverSlide = file;
+    game.customCover = false;
     updateThumbViews(game);
     setManageStatus(`Cover for "${game.name}" is now slide ${file}.`);
     rerender();

@@ -232,6 +232,26 @@
                             <input type="file" name="pdf_file" id="pdf_file" accept=".pdf,application/pdf" required>
                         </div>
 
+                        <!-- Game icon: previewed once a file is chosen (see upload-cover.js) -->
+                        <div class="form-group hidden" id="cover-group">
+                            <label>Game Icon</label>
+                            <p class="cover-help">Shown on the game picker. By default it's the first clue.</p>
+                            <div class="cover-row">
+                                <div class="game-tile-thumb cover-preview" id="cover-preview"></div>
+                                <div class="cover-controls">
+                                    <div class="cover-label" id="cover-label"></div>
+                                    <div class="manage-actions">
+                                        <button type="button" class="btn btn-secondary" id="cover-choose-btn">Choose a different slide</button>
+                                        <button type="button" class="btn btn-secondary" id="cover-upload-btn">Upload a picture</button>
+                                        <button type="button" class="btn btn-secondary hidden" id="cover-reset-btn">Use first clue</button>
+                                    </div>
+                                    <input type="file" id="cover-image-input" accept="image/*" class="hidden">
+                                    <div class="cover-error" id="cover-error"></div>
+                                </div>
+                            </div>
+                            <div class="cover-grid hidden" id="cover-grid"></div>
+                        </div>
+
                         <div class="form-group">
                             <label for="folder_name">Game Name:</label>
                             <input type="text" name="folder_name" id="folder_name" placeholder="e.g., Science Round 1" required>
@@ -333,5 +353,6 @@
     <script src="script.js"></script>
     <script src="manage.js"></script>
     <script src="picker.js"></script>
+    <script src="upload-cover.js"></script>
 </body>
 </html>

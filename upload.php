@@ -5,6 +5,7 @@ ini_set('display_errors', 1);
 error_reporting(E_ALL);
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/games_lib.php';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     require_auth();
@@ -49,6 +50,22 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         exit;
     }
 
+    // Optional icon chosen on the upload screen: a ready-made thumbnail plus either the slide it
+    // came from or a flag that it's a custom picture. A bad thumbnail is ignored; the picker
+    // regenerates one from the cover slide later.
+    $cover = ['thumb' => null, 'slide' => null, 'custom' => false];
+    if (isset($_FILES['thumb']) && thumbnail_upload_error($_FILES['thumb']) === null) {
+        $cover['thumb'] = $_FILES['thumb'];
+        if (($_POST['cover_custom'] ?? '') === '1') {
+            $cover['custom'] = true;
+        } else {
+            $slide = (string) ($_POST['cover_slide'] ?? '');
+            if ($slide !== '' && game_cover(['coverSlide' => $slide]) === $slide) {
+                $cover['slide'] = $slide;
+            }
+        }
+    }
+
     // Check if file was uploaded without errors
     if (isset($_FILES['pdf_file']) && $_FILES['pdf_file']['error'] == 0) {
         $filename = $_FILES['pdf_file']['name'];
@@ -68,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         if (move_uploaded_file($_FILES['pdf_file']['tmp_name'], $zip_path)) {
             echo "The file $filename has been uploaded successfully.<br>";
-            extractZipToGame($zip_path, $folder_name, $categories, $dd_category, $dd_value);
+            extractZipToGame($zip_path, $folder_name, $categories, $dd_category, $dd_value, $cover);
             unlink($zip_path);
         } else {
             echo "Error: There was a problem uploading your file.";
@@ -109,7 +126,7 @@ function sanitizeCategory($category)
     return $category;
 }
 
-function extractZipToGame($zip_path, $folder_name, $categories, $dd_category, $dd_value)
+function extractZipToGame($zip_path, $folder_name, $categories, $dd_category, $dd_value, $cover = [])
 {
     $output_dir = 'Games/' . $folder_name . '/';
     if (!is_dir($output_dir)) {
@@ -152,10 +169,15 @@ function extractZipToGame($zip_path, $folder_name, $categories, $dd_category, $d
     $zip->close();
 
     // Create game.json
-    $game_config = generateGameConfig($folder_name, $categories, $dd_category, $dd_value);
+    $game_config = generateGameConfig($folder_name, $categories, $dd_category, $dd_value, $cover);
     $game_json_file = $output_dir . 'game.json';
 
     if (file_put_contents($game_json_file, json_encode($game_config, JSON_PRETTY_PRINT)) !== false) {
+        // Re-uploading over an existing game: drop its old thumbnail, then save the chosen one
+        @unlink($output_dir . 'thumb.jpg');
+        if (!empty($cover['thumb'])) {
+            store_game_thumbnail(rtrim($output_dir, '/'), $cover['thumb']);
+        }
         $categories_file = $output_dir . 'categories.txt';
         file_put_contents($categories_file, implode(PHP_EOL, $categories));
         echo "Your new Jeopardy game \"$folder_name\" has been generated successfully.";
@@ -164,7 +186,7 @@ function extractZipToGame($zip_path, $folder_name, $categories, $dd_category, $d
     }
 }
 
-function generateGameConfig($folder_name, $categories, $dd_category = 4, $dd_value = 400)
+function generateGameConfig($folder_name, $categories, $dd_category = 4, $dd_value = 400, $cover = [])
 {
     // Calculate Daily Double image numbers based on category and value
     $pointValues = [100, 200, 300, 400, 500];
@@ -195,6 +217,12 @@ function generateGameConfig($folder_name, $categories, $dd_category = 4, $dd_val
         ],
         'questions' => []
     ];
+
+    if (!empty($cover['custom'])) {
+        $config['customCover'] = true;
+    } elseif (!empty($cover['slide']) && $cover['slide'] !== '0001.jpg') {
+        $config['coverSlide'] = $cover['slide'];
+    }
 
     // Generate question mappings for all 5 categories
     $imageCounter = 1;

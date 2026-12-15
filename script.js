@@ -63,6 +63,8 @@ function updateUndoButton() {
   btn.textContent = last ? `Undo: ${last.label}` : 'Undo';
 }
 
+const PDFJS_WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
 // Slide image URL. game.json's slidesVersion changes whenever slides are replaced, which
 // busts the browser cache so the new images show up.
 function slideUrl(folderName, file) {
@@ -985,11 +987,10 @@ async function loadCategories(folderName) {
 }
 
 async function convertPdfToZip(pdfFile, onProgress) {
-  const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const SCALE = 300 / 72; // 300 DPI
   const EXPECTED_PAGES = 53;
 
-  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
 
   const arrayBuffer = await pdfFile.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -1062,6 +1063,8 @@ async function handleUploadFormSubmit(event) {
     } else {
       spinnerText.textContent = 'Uploading...';
     }
+
+    await appendCoverToFormData(formData); // the icon chosen on this screen, if any
 
     const response = await fetch('upload.php', { method: 'POST', body: formData });
     if (response.status === 401) throw new Error('Your session expired. Reload the page and enter the PIN again.');
